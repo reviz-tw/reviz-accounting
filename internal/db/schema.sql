@@ -227,3 +227,20 @@ CREATE INDEX IF NOT EXISTS idx_sessions_exp ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_attachments_transaction ON transaction_attachments(transaction_id);
 CREATE INDEX IF NOT EXISTS idx_quote_attachments_quote ON quote_attachments(quote_id);
 CREATE INDEX IF NOT EXISTS idx_mcp_tokens_user ON mcp_access_tokens(user_id);
+
+CREATE TABLE IF NOT EXISTS quote_acceptance_documents (
+ id BIGSERIAL PRIMARY KEY,
+ project_id BIGINT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+ source_project_id BIGINT REFERENCES projects(id) ON DELETE SET NULL,
+ quote_id BIGINT UNIQUE REFERENCES quotes(id) ON DELETE SET NULL,
+ project_quote_id BIGINT UNIQUE REFERENCES project_quotes(id) ON DELETE SET NULL,
+ quote_no TEXT NOT NULL,
+ storage_key TEXT NOT NULL UNIQUE,
+ original_filename TEXT NOT NULL,
+ content_type TEXT NOT NULL,
+ size_bytes BIGINT NOT NULL CHECK (size_bytes > 0),
+ uploaded_by_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP::text
+);
+CREATE INDEX IF NOT EXISTS idx_acceptance_documents_project ON quote_acceptance_documents(project_id);
+CREATE INDEX IF NOT EXISTS idx_acceptance_documents_source ON quote_acceptance_documents(source_project_id);

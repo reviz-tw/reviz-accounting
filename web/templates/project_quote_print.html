@@ -23,6 +23,9 @@
   .totals { display: grid; justify-items: end; gap: 1.5mm; margin-top: 6mm; font-size: 12px; }
   .totals p { margin: 0; } .total { padding: 2mm 3mm; border-radius: 3mm; background: #e9f8f5; color: #0c5f57; font-size: 18px; font-weight: 900; }
   .note { margin: 6mm 0 0; color: #60707a; font-size: 11px; line-height: 1.6; white-space: pre-wrap; }
+  .sign-block { min-height: 40mm; margin-top: 8mm; padding: 4mm; border: 1px dashed #cad6d4; border-radius: 3mm; break-inside: avoid; page-break-inside: avoid; }
+  .sign-label { margin: 0; color: #5f707a; font-size: 12px; }
+  .sign-fields { display: flex; justify-content: space-between; margin-top: 24mm; font-size: 12px; color: #5f707a; }
   @media print { html, body { background: #fff; } .print-toolbar { display: none; } .print-page { margin: 0; box-shadow: none; } }
 </style>
 
@@ -34,6 +37,7 @@
   <table class="table"><thead><tr><th class="num">#</th><th class="item">項目</th><th class="quantity right">數量</th><th class="amount right">金額</th></tr></thead><tbody>{{range $index, $item := .Quote.Items}}<tr><td>{{quoteItemNo $index}}</td><td>{{$item.Description}}</td><td class="right">{{quoteQuantity $item.Quantity}} {{$item.Unit}}</td><td class="right">{{currencySymbol $.Quote.Currency}}{{quoteMoney $item.LineTotalCents}}</td></tr>{{else}}<tr><td colspan="4">尚無報價項目</td></tr>{{end}}</tbody></table>
   <div class="totals"><p>Subtotal: {{currencySymbol .Quote.Currency}}{{quoteMoney .Quote.SubtotalCents}}</p>{{if ne .Quote.DiscountCents 0}}<p>Discount: -{{currencySymbol .Quote.Currency}}{{quoteMoney .Quote.DiscountCents}}</p>{{end}}{{if ne .Quote.TaxCents 0}}<p>Tax: {{currencySymbol .Quote.Currency}}{{quoteMoney .Quote.TaxCents}}</p>{{end}}<p class="total">Total: {{currencySymbol .Quote.Currency}}{{quoteMoney .Quote.TotalCents}}</p></div>
   {{if .Quote.Note}}<p class="note"><strong>備註：</strong>{{.Quote.Note}}</p>{{end}}
+  <section class="sign-block"><p class="sign-label">客戶簽章</p><div class="sign-fields"><span>簽章：________________________</span><span>簽署日期：______ 年 ____ 月 ____ 日</span></div></section>
 </main>
 {{end}}
 {{template "base" .}}

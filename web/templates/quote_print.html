@@ -220,6 +220,7 @@
     color: #5f707a;
     font-size: 12px;
   }
+  .sign-fields { display: flex; justify-content: space-between; gap: 4mm; margin-top: 20mm; color: #5f707a; font-size: 12px; }
   .sign-line {
     width: 62%;
     border-bottom: 1px solid #8da2ad;
@@ -427,8 +428,8 @@
 
   {{if .Quote.Note}}<p class="invoice-note"><strong>{{if eq .Quote.QuoteLanguage "en"}}Notes{{else}}備註{{end}}：</strong>{{.Quote.Note}}</p>{{end}}
   <div class="sign-block">
-    <p class="sign-label">{{.Quote.SignatureLabel}}</p>
-    <div class="sign-line"></div>
+    <p class="sign-label">{{if eq .Quote.QuoteLanguage "en"}}Client signature / company stamp{{else}}客戶簽章{{if and .Quote.SignatureLabel (ne .Quote.SignatureLabel "簽核") (ne .Quote.SignatureLabel "客戶簽章")}} · {{.Quote.SignatureLabel}}{{end}}{{end}}</p>
+    <div class="sign-fields"><span>{{if eq .Quote.QuoteLanguage "en"}}Signature{{else}}簽章{{end}}：____________________</span><span>{{if eq .Quote.QuoteLanguage "en"}}Date: __________________{{else}}簽署日期：______ 年 ____ 月 ____ 日{{end}}</span></div>
   </div>
 </main>
 

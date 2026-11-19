@@ -184,7 +184,7 @@ func companyQuoteDefaults(s *Server) quoteCompanyView {
 		return value
 	}
 	return quoteCompanyView{
-		Name:    get("company_name", "睿藝有限公司 ReViz"),
+		Name:    "睿藝有限公司 ReViz",
 		Contact: get("company_contact", "簡信昌"),
 		Email:   get("company_email", "hcchien@gmail.com"),
 		TaxID:   get("company_tax_id", "62228678"),
@@ -592,6 +592,11 @@ func (s *Server) quoteAccept(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "只有草稿報價單可以由客戶同意", http.StatusConflict)
 		return
 	}
+	doc, data, err := s.readAcceptanceDocument(w, r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	name := strings.TrimSpace(r.FormValue("project_name"))
 	if name == "" {
 		name = q.Title
@@ -616,6 +621,16 @@ func (s *Server) quoteAccept(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if err := doc.Upload(r.Context(), s.Attachments, data); err != nil {
+		s.error500(w, err)
+		return
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			s.cleanupAcceptanceDocument(doc)
+		}
+	}()
 	projectID := q.ProjectID
 	tx, err := s.DB.Begin()
 	if err == nil && projectID == 0 {
@@ -658,6 +673,10 @@ func (s *Server) quoteAccept(w http.ResponseWriter, r *http.Request) {
 			_, err = tx.Exec(`INSERT INTO project_permissions(project_id,user_id,access_level) VALUES($1,$2,'write')`, projectID, u.ID)
 		}
 	}
+	if err == nil {
+		doc.ProjectID, doc.QuoteID, doc.QuoteNo = projectID, id, q.QuoteNo
+		err = doc.Save(tx)
+	}
 	if err != nil {
 		if tx != nil {
 			_ = tx.Rollback()
@@ -669,5 +688,6 @@ func (s *Server) quoteAccept(w http.ResponseWriter, r *http.Request) {
 		s.error500(w, err)
 		return
 	}
+	committed = true
 	http.Redirect(w, r, "/projects/"+strconv.FormatInt(projectID, 10)+"/management", 303)
 }

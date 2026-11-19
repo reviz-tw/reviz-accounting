@@ -1254,7 +1254,9 @@
 .mgmt-inline-form { display:grid; grid-template-columns:2fr 2fr .6fr .5fr .8fr auto auto; gap:8px; align-items:end; padding-top:12px; border-top:1px dashed var(--border-subtle); }
 .mgmt-actions { display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-top:12px; flex-wrap:wrap; }
 .mgmt-actions form,.mgmt-chip form,.mgmt-list__row form { margin:0; }
-.mgmt-accept { display:flex; gap:7px; align-items:center; }
+.mgmt-accept { display:flex; flex-wrap:wrap; gap:10px; align-items:end; max-width:100%; }
+.mgmt-accept .lg-field { flex:1 1 280px; min-width:0; }
+.mgmt-accept input[type="file"] { width:100%; max-width:100%; }
 .mgmt-accepted { color:var(--success-700); font-size:12px; font-weight:600; }
 .mgmt-chips { display:flex; flex-wrap:wrap; gap:7px; margin:10px 0 16px; }
 .mgmt-chip { display:inline-flex; gap:7px; align-items:center; padding:6px 9px; border-radius:999px; background:var(--surface-tint); font-size:11px; color:var(--text-muted); }

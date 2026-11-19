@@ -28,6 +28,11 @@ func (s *Server) projectManagementPage(w http.ResponseWriter, r *http.Request) {
 		s.error500(w, err)
 		return
 	}
+	documents, err := models.ListAcceptanceDocuments(s.DB, id)
+	if err != nil {
+		s.error500(w, err)
+		return
+	}
 	roles, err := models.ListProjectRoles(s.DB, id)
 	if err != nil {
 		s.error500(w, err)
@@ -83,7 +88,7 @@ func (s *Server) projectManagementPage(w http.ResponseWriter, r *http.Request) {
 		"Title": "專案營運", "Crumbs": []string{"專案", project.Name, "營運"},
 		"Active": "projects", "Project": project, "Quotes": quotes, "ProposalQuotes": proposalQuotes, "Roles": roles,
 		"Entries": entries, "Receivables": receivables, "Costs": costs, "Summary": summary,
-		"Permissions": permissions, "Users": users,
+		"Permissions": permissions, "Users": users, "AcceptanceDocuments": documents, "CompanyName": companyQuoteDefaults(s).Name,
 		"NextQuoteNo": models.NextQuoteNo(s.DB), "Today": time.Now().Format("2006-01-02"),
 	})
 }
@@ -156,7 +161,7 @@ func (s *Server) projectQuoteCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := &models.ProjectQuote{ProjectID: pid, QuoteNo: r.FormValue("quote_no"), Title: r.FormValue("title"),
-		ClientName: r.FormValue("client_name"), IssuerName: r.FormValue("issuer_name"),
+		ClientName: r.FormValue("client_name"), IssuerName: defaultString(strings.TrimSpace(r.FormValue("issuer_name")), companyQuoteDefaults(s).Name),
 		Currency: defaultString(r.FormValue("currency"), "TWD"), DiscountType: defaultString(r.FormValue("discount_type"), "amount"),
 		DiscountValue: discount, TaxRate: tax, Note: r.FormValue("note"), Status: "draft"}
 	if _, err := s.DB.Exec(`SELECT 1 FROM projects WHERE id=$1`, pid); err != nil {
@@ -198,12 +203,28 @@ func (s *Server) projectQuoteDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) projectQuoteAccept(w http.ResponseWriter, r *http.Request) {
+	doc, data, err := s.readAcceptanceDocument(w, r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := doc.Upload(r.Context(), s.Attachments, data); err != nil {
+		s.error500(w, err)
+		return
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			s.cleanupAcceptanceDocument(doc)
+		}
+	}()
 	projectID, err := models.AcceptQuoteAndCreateProject(s.DB, parseInt64(r.PathValue("quoteID")),
-		parseInt64(r.PathValue("id")), r.FormValue("project_name"))
+		parseInt64(r.PathValue("id")), r.FormValue("project_name"), doc)
 	if err != nil {
 		http.Error(w, "建立執行專案失敗："+err.Error(), http.StatusConflict)
 		return
 	}
+	committed = true
 	http.Redirect(w, r, "/projects/"+strconv.FormatInt(projectID, 10)+"/management", http.StatusSeeOther)
 }
 

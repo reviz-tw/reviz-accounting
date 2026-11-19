@@ -421,13 +421,75 @@ func TestQuoteChoiceItemsProduceAlternativeTotals(t *testing.T) {
 	}
 
 	form := url.Values{"project_name": {"採用進階方案"}, "choice_label": {"B"}}
-	req := httptest.NewRequest(http.MethodPost, "/quotes/1/accept", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	createAcceptanceTestTable(t, d)
+	store := &testAttachmentStore{objects: map[string][]byte{}}
+	server := &Server{DB: d, Attachments: store}
+	// Missing/invalid files and failed uploads must not mutate the quote or create a project.
+	for _, tc := range []struct {
+		filename, content string
+		failStore         bool
+		want              int
+	}{
+		{"", "", false, http.StatusBadRequest},
+		{"signed.pdf", "not a PDF", false, http.StatusBadRequest},
+		{"signed.pdf", "%PDF-1.4 signed", true, http.StatusInternalServerError},
+	} {
+		req := signedAcceptanceRequest(t, "/quotes/1/accept", form, tc.filename, tc.content)
+		req.SetPathValue("id", "1")
+		if tc.failStore {
+			server.Attachments = &failingAcceptanceStore{}
+		} else {
+			server.Attachments = store
+		}
+		rec := httptest.NewRecorder()
+		server.quoteAccept(rec, req)
+		if rec.Code != tc.want {
+			t.Fatalf("invalid acceptance status = %d, %s", rec.Code, rec.Body.String())
+		}
+		var count int
+		var status string
+		if err := d.QueryRow(`SELECT COUNT(*) FROM projects`).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.QueryRow(`SELECT status FROM quotes WHERE id=1`).Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		if count != 0 || status != "draft" {
+			t.Fatalf("failed acceptance mutated project/quote: %d %s", count, status)
+		}
+	}
+	server.Attachments = store
+	// A database error after upload must roll back the project and remove the uploaded file.
+	if _, err := d.Exec(`CREATE TRIGGER reject_document BEFORE INSERT ON quote_acceptance_documents BEGIN SELECT RAISE(ABORT,'failed document insert'); END`); err != nil {
+		t.Fatal(err)
+	}
+	failedReq := signedAcceptanceRequest(t, "/quotes/1/accept", form, "signed.pdf", "%PDF-1.4 signed")
+	failedReq.SetPathValue("id", "1")
+	failedRec := httptest.NewRecorder()
+	server.quoteAccept(failedRec, failedReq)
+	var count int
+	if err := d.QueryRow(`SELECT COUNT(*) FROM projects`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if failedRec.Code != http.StatusConflict || count != 0 || len(store.objects) != 0 {
+		t.Fatalf("rollback failed: %d, projects %d, objects %d", failedRec.Code, count, len(store.objects))
+	}
+	if _, err := d.Exec(`DROP TRIGGER reject_document`); err != nil {
+		t.Fatal(err)
+	}
+	req := signedAcceptanceRequest(t, "/quotes/1/accept", form, "signed.pdf", "%PDF-1.4 signed")
 	req.SetPathValue("id", "1")
 	rec := httptest.NewRecorder()
-	(&Server{DB: d}).quoteAccept(rec, req)
+	server.quoteAccept(rec, req)
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("quoteAccept status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var documents int
+	if err := d.QueryRow(`SELECT COUNT(*) FROM quote_acceptance_documents WHERE quote_id=1 AND project_id=1`).Scan(&documents); err != nil {
+		t.Fatal(err)
+	}
+	if documents != 1 || len(store.objects) != 1 {
+		t.Fatalf("signed document not persisted: rows %d, files %d", documents, len(store.objects))
 	}
 	var budget int64
 	var budgetNote, acceptedChoice string
@@ -541,10 +603,12 @@ func TestAcceptedQuoteRevisionUpdatesOriginalProjectBudget(t *testing.T) {
 	if _, err := d.Exec(`UPDATE quote_items SET unit_price_cents=15000 WHERE quote_id=2`); err != nil {
 		t.Fatal(err)
 	}
-	acceptReq := httptest.NewRequest(http.MethodPost, "/quotes/2/accept", nil)
+	createAcceptanceTestTable(t, d)
+	store := &testAttachmentStore{objects: map[string][]byte{}}
+	acceptReq := signedAcceptanceRequest(t, "/quotes/2/accept", nil, "revision-signed.pdf", "%PDF-1.4 signed revision")
 	acceptReq.SetPathValue("id", "2")
 	acceptRec := httptest.NewRecorder()
-	(&Server{DB: d}).quoteAccept(acceptRec, acceptReq)
+	(&Server{DB: d, Attachments: store}).quoteAccept(acceptRec, acceptReq)
 	if acceptRec.Code != http.StatusSeeOther {
 		t.Fatalf("quoteAccept revision status = %d, body = %s", acceptRec.Code, acceptRec.Body.String())
 	}
@@ -609,7 +673,7 @@ func TestQuotePrintRendersChoiceBreakdownsAndPaginationGuards(t *testing.T) {
 	body := rec.Body.String()
 	for _, expected := range []string{
 		"Subtotal A:", "Tax A:", "總計 A:", "Subtotal B:", "Tax B:", "總計 B:",
-		"protectedCanvasRanges", "canvasBreakCandidates", "drawBlankMarker", "sign-block--new-page", "以下空白",
+		"客戶簽章", "簽署日期", "protectedCanvasRanges", "canvasBreakCandidates", "drawBlankMarker", "sign-block--new-page", "以下空白",
 	} {
 		if !strings.Contains(body, expected) {
 			t.Fatalf("rendered quote is missing %q", expected)

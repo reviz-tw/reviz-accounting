@@ -163,6 +163,9 @@ func (s *Server) Routes(mux *http.ServeMux) {
 		s.requireQuoteAccess(false, s.quotePrint).ServeHTTP(w, r)
 	}))
 	mux.Handle("GET /projects/{id}/budget", view(func(w http.ResponseWriter, r *http.Request) { s.projectRead(s.projectBudgetPage).ServeHTTP(w, r) }))
+	mux.Handle("GET /projects/{id}/acceptance-documents/{documentID}", view(func(w http.ResponseWriter, r *http.Request) {
+		s.projectRead(s.acceptanceDocumentDownload).ServeHTTP(w, r)
+	}))
 	mux.Handle("GET /projects/{id}/management", view(func(w http.ResponseWriter, r *http.Request) { s.projectRead(s.projectManagementPage).ServeHTTP(w, r) }))
 	mux.Handle("GET /projects/{id}/summary", view(func(w http.ResponseWriter, r *http.Request) { s.projectRead(s.projectSummary).ServeHTTP(w, r) }))
 	mux.Handle("GET /projects/{id}/quotes/{quoteID}/print", view(func(w http.ResponseWriter, r *http.Request) { s.projectRead(s.projectQuotePrint).ServeHTTP(w, r) }))

@@ -202,7 +202,10 @@ func ReviseProjectQuote(d *sql.DB, quoteID, projectID int64) (int64, error) {
 // AcceptQuoteAndCreateProject turns a proposal workspace into an execution
 // project in one transaction. Roles, estimates, receivables and costs are
 // copied, and the accepted quote total becomes a fully allocated budget.
-func AcceptQuoteAndCreateProject(d *sql.DB, quoteID, sourceProjectID int64, requestedName string) (int64, error) {
+func AcceptQuoteAndCreateProject(d *sql.DB, quoteID, sourceProjectID int64, requestedName string, document *AcceptanceDocument) (int64, error) {
+	if document == nil {
+		return 0, fmt.Errorf("請先上傳客戶回簽的報價單或合約")
+	}
 	tx, err := d.Begin()
 	if err != nil {
 		return 0, err
@@ -383,6 +386,15 @@ func AcceptQuoteAndCreateProject(d *sql.DB, quoteID, sourceProjectID int64, requ
 	}
 	if _, err := tx.Exec(`UPDATE project_quotes SET status='accepted',updated_at=CURRENT_TIMESTAMP::text WHERE id=$1`, quoteID); err != nil {
 		return 0, err
+	}
+	document.ProjectID, document.SourceProjectID, document.ProjectQuoteID, document.QuoteNo = newProjectID, sourceProjectID, quoteID, quote.QuoteNo
+	if err := document.Save(tx); err != nil {
+		return 0, err
+	}
+	if document.UploadedByID > 0 {
+		if _, err := tx.Exec(`INSERT INTO project_permissions(project_id,user_id,access_level) VALUES($1,$2,'write') ON CONFLICT(project_id,user_id) DO UPDATE SET access_level='write'`, newProjectID, document.UploadedByID); err != nil {
+			return 0, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, err

@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"fmt"
 	"strings"
 	"time"
@@ -75,9 +76,13 @@ func (s *Server) projectManagementWriteForUser(u *auth.User, name string, a map[
 		id, err := models.ReviseProjectQuote(s.DB, numID(a, "quote_id"), numID(a, "project_id"))
 		return content(map[string]any{"quote_id": id, "version_created": true}, err)
 	case "accept_project_quote":
-		id, err := models.AcceptQuoteAndCreateProject(s.DB, numID(a, "quote_id"), numID(a, "project_id"), str(a, "project_name"))
-		if err == nil && u.Role != auth.RoleOwner {
-			err = models.GrantProjectAccess(s.DB, id, u.ID, "write")
+		doc, cleanup, err := s.uploadAcceptanceDocument(u, a)
+		if err != nil {
+			return nil, err
+		}
+		id, err := models.AcceptQuoteAndCreateProject(s.DB, numID(a, "quote_id"), numID(a, "project_id"), str(a, "project_name"), doc)
+		if err != nil {
+			cleanup()
 		}
 		return content(map[string]any{"execution_project_id": id, "quote_accepted": true, "budget_allocated": true}, err)
 	case "create_project_role":
@@ -492,6 +497,16 @@ func (s *Server) acceptStandaloneQuote(u *auth.User, a map[string]any) (any, err
 			return nil, fmtErr("有多個選擇項目時，choice_label 必須指定客戶同意的方案")
 		}
 	}
+	doc, cleanup, err := s.uploadAcceptanceDocument(u, a)
+	if err != nil {
+		return nil, err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			cleanup()
+		}
+	}()
 	tx, err := s.DB.Begin()
 	if err != nil {
 		return nil, err
@@ -538,9 +553,14 @@ func (s *Server) acceptStandaloneQuote(u *auth.User, a map[string]any) (any, err
 	if err != nil {
 		return nil, err
 	}
+	doc.ProjectID, doc.QuoteID, doc.QuoteNo = pid, id, q["quote_no"].(string)
+	if err := doc.Save(tx); err != nil {
+		return nil, err
+	}
 	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
+	committed = true
 	return content(map[string]any{"execution_project_id": pid, "quote_accepted": true, "project_created": q["project_id"].(int64) == 0, "budget_updated": q["project_id"].(int64) > 0}, nil)
 }
 
@@ -673,4 +693,30 @@ func defaultText(value, fallback string) string {
 func boolean(m map[string]any, key string) bool {
 	v, _ := m[key].(bool)
 	return v
+}
+
+func (s *Server) uploadAcceptanceDocument(u *auth.User, a map[string]any) (*models.AcceptanceDocument, func(), error) {
+	encoded := str(a, "signed_document_base64")
+	if encoded == "" || len(encoded) > base64.StdEncoding.EncodedLen(models.MaxAcceptanceDocumentBytes) {
+		return nil, nil, fmtErr("請提供 signed_document_filename 與 signed_document_base64：客戶回簽報價單或合約 PDF，最多 20 MB；也可至網頁上傳後接受報價")
+	}
+	data, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil, nil, fmtErr("signed_document_base64 格式錯誤")
+	}
+	doc, err := models.NewAcceptanceDocument(str(a, "signed_document_filename"), data, u.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if err := doc.Upload(ctx, s.Attachments, data); err != nil {
+		return nil, nil, err
+	}
+	cleanup := func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		_ = s.Attachments.Delete(ctx, doc.StorageKey)
+	}
+	return doc, cleanup, nil
 }
