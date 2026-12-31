@@ -183,9 +183,41 @@ func UpdateProjectBudgetAllocation(d *sql.DB, a *BudgetAllocation) error {
 	return nil
 }
 
+const projectIncomeCondition = `to_account_id IS NOT NULL AND from_account_id IS NULL`
+
+type ProjectIncomeProgress struct {
+	TotalAmountCents, IncomeCents int64
+}
+
+func ListProjectIncomeProgress(d *sql.DB) (map[int64]ProjectIncomeProgress, error) {
+	rows, err := d.Query(`SELECT p.id, COALESCE(b.total_amount_cents, 0), COALESCE(i.income_cents, 0)
+		FROM projects p
+		LEFT JOIN project_budgets b ON b.project_id = p.id
+		LEFT JOIN (
+			SELECT project_id, SUM(amount_cents) AS income_cents
+			FROM transactions WHERE project_id IS NOT NULL AND ` + projectIncomeCondition + `
+			GROUP BY project_id
+		) i ON i.project_id = p.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	totals := make(map[int64]ProjectIncomeProgress)
+	for rows.Next() {
+		var id int64
+		var total ProjectIncomeProgress
+		if err := rows.Scan(&id, &total.TotalAmountCents, &total.IncomeCents); err != nil {
+			return nil, err
+		}
+		totals[id] = total
+	}
+	return totals, rows.Err()
+}
+
 func GetProjectBudgetReport(d *sql.DB, projectID int64) (ProjectBudgetReport, error) {
 	r := ProjectBudgetReport{PaidByAllocation: map[int64]int64{}}
-	if err := d.QueryRow(`SELECT COALESCE(SUM(amount_cents),0) FROM transactions WHERE project_id=? AND to_account_id IS NOT NULL AND from_account_id IS NULL`, projectID).Scan(&r.IncomeCents); err != nil {
+	if err := d.QueryRow(`SELECT COALESCE(SUM(amount_cents),0) FROM transactions WHERE project_id=? AND `+projectIncomeCondition, projectID).Scan(&r.IncomeCents); err != nil {
 		return r, err
 	}
 	rows, err := d.Query(`SELECT p.budget_allocation_id,SUM(p.amount_cents) FROM transaction_budget_allocations p JOIN project_budget_allocations a ON a.id=p.budget_allocation_id WHERE a.project_id=? AND p.allocation_kind IN ('partner_payout','cost_expense') GROUP BY p.budget_allocation_id`, projectID)

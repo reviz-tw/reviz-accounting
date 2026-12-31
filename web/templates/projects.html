@@ -66,21 +66,21 @@
     </div>
     {{end}}
     {{if .Note}}<p style="font-family:var(--font-body-cn); font-size:12.5px; color:var(--text-muted); margin:0; line-height:1.6;">{{.Note}}</p>{{end}}
-    {{with index $.Collections .ID}}
+    {{with index $.IncomeProgress .ID}}
     <div class="lg-proj-collection">
       <div class="lg-proj-collection__row">
-        <span>收款進度</span>
-        {{if gt .ReceivableCents 0}}
-        <strong class="lg-num--income">{{pct .ReceivedCents .ReceivableCents}}%</strong>
-        {{else}}<span>尚無應收款</span>{{end}}
+        <span>收入進度</span>
+        {{if gt .TotalAmountCents 0}}
+        <strong class="lg-num--income">{{pct .IncomeCents .TotalAmountCents}}%</strong>
+        {{else}}<span>尚未設定總預算</span>{{end}}
       </div>
-      {{if gt .ReceivableCents 0}}
-      <progress aria-label="{{$project.Name}}收款進度" value="{{.ReceivedCents}}" max="{{.ReceivableCents}}"></progress>
-      <div class="lg-proj-collection__row">
-        <span>已收 <b>{{money .ReceivedCents}}</b></span>
-        <span>應收 <b>{{money .ReceivableCents}}</b></span>
-      </div>
+      {{if gt .TotalAmountCents 0}}
+      <progress aria-label="{{$project.Name}}收入進度" value="{{if gt .IncomeCents .TotalAmountCents}}{{.TotalAmountCents}}{{else}}{{.IncomeCents}}{{end}}" max="{{.TotalAmountCents}}"></progress>
       {{end}}
+      <div class="lg-proj-collection__row">
+        <span>已收專案收入 <b>{{money .IncomeCents}}</b></span>
+        {{if gt .TotalAmountCents 0}}<span>專案總預算 <b>{{money .TotalAmountCents}}</b></span>{{end}}
+      </div>
     </div>
     {{end}}
     <div style="display:flex;flex-wrap:wrap;gap:12px;">
