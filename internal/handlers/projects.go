@@ -38,10 +38,16 @@ func (s *Server) projectsList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	projs = filtered
+	collections, err := models.ProjectCollections(s.DB)
+	if err != nil {
+		s.error500(w, err)
+		return
+	}
 	s.render(w, r, "projects.html", map[string]any{
 		"Title":        "專案",
 		"Crumbs":       []string{"專案"},
 		"Projects":     projs,
+		"Collections":  collections,
 		"StatusFilter": statusFilter,
 		"Active":       "projects",
 	})

@@ -45,7 +45,7 @@
 <section class="lg-panel" style="padding:14px 18px; margin-bottom:18px;"><form method="get" action="/projects" style="display:flex;gap:12px;align-items:end"><div class="lg-field" style="margin:0;min-width:180px"><label class="lg-field__label">狀態</label><select class="lg-select" name="status" onchange="this.form.submit()"><option value="active" {{if eq .StatusFilter "active"}}selected{{end}}>未結案（預設）</option><option value="not_started" {{if eq .StatusFilter "not_started"}}selected{{end}}>未啟動</option><option value="in_progress" {{if eq .StatusFilter "in_progress"}}selected{{end}}>進行中</option><option value="completed" {{if eq .StatusFilter "completed"}}selected{{end}}>已結案</option><option value="all" {{if eq .StatusFilter "all"}}selected{{end}}>全部</option></select></div></form></section>
 
 <div class="lg-proj-grid">
-  {{range .Projects}}
+  {{range $project := .Projects}}
   <div class="lg-proj-card">
     <div class="lg-proj-card__head">
       <div>
@@ -66,7 +66,24 @@
     </div>
     {{end}}
     {{if .Note}}<p style="font-family:var(--font-body-cn); font-size:12.5px; color:var(--text-muted); margin:0; line-height:1.6;">{{.Note}}</p>{{end}}
-    <div style="display:flex;gap:12px;margin-top:12px;">
+    {{with index $.Collections .ID}}
+    <div class="lg-proj-collection">
+      <div class="lg-proj-collection__row">
+        <span>收款進度</span>
+        {{if gt .ReceivableCents 0}}
+        <strong class="lg-num--income">{{pct .ReceivedCents .ReceivableCents}}%</strong>
+        {{else}}<span>尚無應收款</span>{{end}}
+      </div>
+      {{if gt .ReceivableCents 0}}
+      <progress aria-label="{{$project.Name}}收款進度" value="{{.ReceivedCents}}" max="{{.ReceivableCents}}"></progress>
+      <div class="lg-proj-collection__row">
+        <span>已收 <b>{{money .ReceivedCents}}</b></span>
+        <span>應收 <b>{{money .ReceivableCents}}</b></span>
+      </div>
+      {{end}}
+    </div>
+    {{end}}
+    <div style="display:flex;flex-wrap:wrap;gap:12px;">
       <a href="/projects/{{.ID}}/management" class="lg-btn-link" style="color:var(--text-brand);">營運管理 →</a>
       <a href="/projects/{{.ID}}/budget" class="lg-btn-link">預算與帳務 →</a>
       {{if eq $.CurrentUser.Role "owner"}}<a href="/projects/{{.ID}}/management#permissions" class="lg-btn-link">成員權限 →</a>{{end}}

@@ -467,6 +467,31 @@ func DeleteTimeEntry(d *sql.DB, id, projectID int64) error {
 	return err
 }
 
+type ProjectCollection struct {
+	ReceivableCents, ReceivedCents int64
+}
+
+func ProjectCollections(d *sql.DB) (map[int64]ProjectCollection, error) {
+	rows, err := d.Query(`SELECT project_id, SUM(amount_cents),
+		SUM(CASE WHEN received = 1 THEN amount_cents ELSE 0 END)
+		FROM project_receivables GROUP BY project_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	totals := make(map[int64]ProjectCollection)
+	for rows.Next() {
+		var id int64
+		var total ProjectCollection
+		if err := rows.Scan(&id, &total.ReceivableCents, &total.ReceivedCents); err != nil {
+			return nil, err
+		}
+		totals[id] = total
+	}
+	return totals, rows.Err()
+}
+
 func ListProjectReceivables(d *sql.DB, projectID int64) ([]ProjectReceivable, error) {
 	rows, err := d.Query(`SELECT id,project_id,name,amount_cents,COALESCE(expected_date,''),received <> 0,
 	 COALESCE(received_date,''),note FROM project_receivables WHERE project_id=$1 ORDER BY received,expected_date,id`, projectID)

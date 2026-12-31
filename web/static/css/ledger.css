@@ -1207,7 +1207,32 @@
 }
 
 /* ============ PROJECT CARD ============ */
-.lg-proj-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.lg-proj-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 1150px) { .lg-proj-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 800px) { .lg-proj-grid { grid-template-columns: 1fr; } }
+.lg-proj-collection {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.lg-proj-collection__row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.lg-proj-collection b { font: 500 13px var(--font-mono); color: var(--text-strong); }
+.lg-proj-collection progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin: 8px 0;
+  appearance: none;
+  border: 0;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--bg-muted);
+}
+.lg-proj-collection progress::-webkit-progress-bar { background: var(--bg-muted); }
+.lg-proj-collection progress::-webkit-progress-value { background: var(--success-500); }
+.lg-proj-collection progress::-moz-progress-bar { background: var(--success-500); }
 .lg-proj-card {
   background: var(--bg-base);
   border: 1px solid var(--border-subtle);
